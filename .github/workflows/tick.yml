@@ -1,8 +1,10 @@
-name: Hourly sender tick
+name: Sender tick
 
 on:
   schedule:
-    - cron: "7 * * * *"
+    # Every 15 minutes. Ticks firing before the configured send interval
+    # has elapsed are harmless no-ops; sender.py enforces true spacing.
+    - cron: "*/15 * * * *"
   workflow_dispatch:
 
 jobs:
