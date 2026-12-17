@@ -432,7 +432,7 @@ class WebTest(DatabaseTestCase):
         generate_drafts(self.conn)
         self.mark_ready(lead["id"])
         save_auto_cfg(self.conn, enabled=True, every_hours=1, batch_size=1, auto_queue=True)
-        with patch.dict(os.environ, {"CRON_SECRET": "secret"}), patch.object(gmail_client, "configured", return_value=True), patch.object(gmail_client, "account", return_value="me@example.com"), patch.object(gmail_client, "send_tracked", return_value={"id": "tick-message", "threadId": "tick-thread"}):
+        with patch.dict(os.environ, {"CRON_SECRET": "secret"}), patch.object(gmail_client, "configured", return_value=True), patch.object(gmail_client, "account", return_value="me@example.com"), patch.object(gmail_client, "send_tracked", return_value={"id": "tick-message", "threadId": "tick-thread"}), patch.object(gmail_client, "sync", return_value={"replies": 0, "bounced": 0, "sent": 0}) as sync_mock:
             response = self.client.post(
                 "/sender/tick",
                 headers={"Authorization": "Bearer secret"},
@@ -441,6 +441,9 @@ class WebTest(DatabaseTestCase):
         payload = response.get_json()
         self.assertTrue(payload["due"])
         self.assertEqual(payload["sent"], 1)
+        # The cron tick also drives Gmail sync on serverless deployments.
+        self.assertEqual(sync_mock.call_count, 1)
+        self.assertEqual(payload["sync"], {"replies": 0, "bounced": 0, "sent": 0})
         updated = self.conn.execute("SELECT * FROM leads WHERE id=?", (lead["id"],)).fetchone()
         self.assertEqual(updated["status"], "sent")
         self.assertEqual(updated["gmail_message_id"], "tick-message")

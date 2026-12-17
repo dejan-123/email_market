@@ -1,0 +1,31 @@
+name: Hourly sender tick
+
+# Triggers the deployed app's protected /sender/tick endpoint. The app's own
+# trickle pacing decides whether an email is actually due, so running this
+# more often than the configured interval is harmless.
+#
+# Required repository secrets (Settings → Secrets and variables → Actions):
+#   TICK_URL      e.g. https://your-app.vercel.app/sender/tick
+#   CRON_SECRET   same value as the CRON_SECRET env var on Vercel
+
+on:
+  schedule:
+    # GitHub Actions schedules are best-effort and can run a few minutes late.
+    - cron: "7 * * * *"
+  workflow_dispatch:  # allows manual triggering from the Actions tab
+
+jobs:
+  tick:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Call /sender/tick
+        run: |
+          response=$(curl -sS -w "\n%{http_code}" -X POST \
+            -H "Authorization: Bearer ${{ secrets.CRON_SECRET }}" \
+            "${{ secrets.TICK_URL }}")
+          echo "$response"
+          code=$(echo "$response" | tail -n1)
+          if [ "$code" != "200" ]; then
+            echo "tick failed with HTTP $code"
+            exit 1
+          fi

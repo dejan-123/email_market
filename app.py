@@ -887,19 +887,32 @@ def sender_tick():
         return jsonify({"error": "unauthorized"}), 401
     try:
         conn = connect()
+        sync_counts = None
         try:
             result = maybe_send_due(conn, public_base())
+            # On serverless there is no background thread, so the cron tick is
+            # also responsible for Gmail reply/bounce synchronization. The sync
+            # is incremental after the first run and checkpointed, so even a
+            # timeout makes progress.
+            if request.args.get("sync", "1") != "0" and gmail_client.account(conn):
+                try:
+                    sync_counts = gmail_client.sync(conn)
+                except Exception as exc:
+                    sync_counts = {"error": str(exc)[:200]}
         finally:
             conn.close()
+        payload = {"sync": sync_counts}
         if result is None:
-            return jsonify({"due": False, "sent": 0, "errors": 0})
-        return jsonify({
+            payload.update({"due": False, "sent": 0, "errors": 0})
+            return jsonify(payload)
+        payload.update({
             "due": True,
             "sent": len(result["sent"]),
             "errors": len(result["errors"]),
             "sent_leads": result["sent"],
             "error_details": result["errors"],
         })
+        return jsonify(payload)
     except Exception as exc:
         traceback.print_exc()
         return jsonify({"error": str(exc)}), 500
