@@ -85,6 +85,20 @@ def format_ms(value):
         return "—"
 
 
+@app.template_filter("gmail_link")
+def gmail_link(thread_id):
+    """Build a Gmail web URL for a thread, targeting the connected account."""
+    if not thread_id:
+        return ""
+    try:
+        acct = gmail_client.account(get_db())
+    except Exception:
+        acct = ""
+    if acct:
+        return f"https://mail.google.com/mail/?authuser={acct}#all/{thread_id}"
+    return f"https://mail.google.com/mail/u/0/#all/{thread_id}"
+
+
 def base_url():
     return public_base(request.host_url.rstrip("/"))
 

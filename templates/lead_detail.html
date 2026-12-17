@@ -118,10 +118,15 @@
         <div class="msg {{ msg.direction }}">
           <div class="meta">
             <b>{{ 'You' if msg.direction == 'out' else (msg.from_addr or 'Reply') }}</b>
-            <span>{{ msg.ts|ms }}</span>
+            <span class="meta-right">
+              {% if msg.thread_id %}<a class="gmail-open" href="{{ msg.thread_id|gmail_link }}" target="_blank" rel="noopener" title="Open in Gmail">Gmail ↗</a>{% endif %}
+              {{ msg.ts|ms }}
+            </span>
           </div>
-          <div class="subj">{{ msg.subject }}</div>
-          <div class="snippet">{{ msg.snippet }}…</div>
+          {% if msg.thread_id %}<a class="msg-link" href="{{ msg.thread_id|gmail_link }}" target="_blank" rel="noopener">{% endif %}
+            <div class="subj">{{ msg.subject }}</div>
+            <div class="snippet">{{ msg.snippet }}…</div>
+          {% if msg.thread_id %}</a>{% endif %}
         </div>
         {% endfor %}
       {% else %}
