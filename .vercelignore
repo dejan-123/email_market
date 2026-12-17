@@ -1,0 +1,24 @@
+# Secrets — never upload
+.env
+.env.local
+.env.*
+!.env.example
+*.token
+credentials.json
+token.json
+
+# Local lead data — personal data, never upload
+data/
+backups/
+imports/
+nul
+
+# Dev/test tooling not needed in the deployment
+tests/
+run_pg_tests.py
+__pycache__/
+*.pyc
+.pytest_cache/
+.git/
+.gitignore
+.vercel
