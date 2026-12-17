@@ -6,6 +6,9 @@ from unittest.mock import patch
 import importlib
 
 os.environ["EMAIL_MARKET_DB"] = os.path.join(tempfile.mkdtemp(), "test-email-market.db")
+# Tests exercise the app without the optional password wall; setting the
+# variable empty here also masks any LEADPASS present in a local .env.
+os.environ["LEADPASS"] = ""
 
 import gmail_client
 from app import app

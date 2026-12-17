@@ -252,7 +252,7 @@ def inject_csrf():
 
 @app.before_request
 def csrf_protect():
-    if request.method != "POST" or request.endpoint == "sender_tick":
+    if request.method != "POST" or request.endpoint in ("sender_tick", "admin_migrate"):
         return None
     expected = session.get("_csrf_token")
     supplied = request.form.get("csrf_token") or request.headers.get("X-CSRF-Token")
@@ -266,7 +266,7 @@ def require_login():
     password = os.environ.get("LEADPASS", "")
     if not password:
         return None
-    open_endpoints = {"login", "pixel", "click_redirect", "sender_tick", "static"}
+    open_endpoints = {"login", "pixel", "click_redirect", "sender_tick", "admin_migrate", "static"}
     if request.endpoint in open_endpoints or session.get("auth"):
         return None
     return redirect(url_for("login", next=request.path))
@@ -916,6 +916,54 @@ def sender_tick():
     except Exception as exc:
         traceback.print_exc()
         return jsonify({"error": str(exc)}), 500
+
+
+@app.post("/admin/migrate")
+def admin_migrate():
+    """One-shot SQLite→Postgres data copy, callable over HTTPS.
+
+    Protected by CRON_SECRET like /sender/tick. Accepts
+    {"tables": {name: [row-dicts]}} and replaces the target tables, preserving
+    ids so cross-references stay intact. Needed because direct Postgres access
+    (port 5432) is blocked on some networks while the Vercel function itself
+    reaches Neon fine.
+    """
+    if not cron_authorized():
+        return jsonify({"error": "unauthorized"}), 401
+    from db import DIALECT
+    if DIALECT != "pg":
+        return jsonify({"error": "migration endpoint requires PostgreSQL (DATABASE_URL)"}), 400
+    payload = request.get_json(silent=True) or {}
+    tables = payload.get("tables") or {}
+    allowed = ("leads", "import_runs", "settings", "messages", "email_events", "suppressions")
+    counts = {}
+    conn = connect()
+    try:
+        for table in allowed:
+            rows = tables.get(table) or []
+            conn.execute(f"DELETE FROM {table}")
+            for row in rows:
+                columns = list(row.keys())
+                placeholders = ",".join("?" for _ in columns)
+                conn.execute(
+                    f"INSERT INTO {table} ({','.join(columns)}) VALUES ({placeholders})",
+                    [row[col] for col in columns],
+                )
+            counts[table] = len(rows)
+        for table in ("leads", "import_runs", "email_events"):
+            conn.execute(
+                "SELECT setval(pg_get_serial_sequence(?,'id'), "
+                f"COALESCE((SELECT MAX(id) FROM {table}), 1))",
+                (table,),
+            ).fetchone()
+        conn.commit()
+    except Exception as exc:
+        conn.rollback()
+        conn.close()
+        traceback.print_exc()
+        return jsonify({"error": str(exc)}), 500
+    conn.close()
+    return jsonify({"migrated": counts})
 
 
 @app.route("/export.csv")
