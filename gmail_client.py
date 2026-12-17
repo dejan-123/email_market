@@ -217,9 +217,9 @@ def send_tracked(conn, base, lead, to, subject, body):
     now_ms = int(time.time() * 1000)
     me = account(conn)
     conn.execute(
-        "INSERT OR IGNORE INTO messages"
+        "INSERT INTO messages"
         "(gmail_id,thread_id,lead_id,direction,from_addr,to_addr,subject,snippet,ts,unread) "
-        "VALUES(?,?,?,?,?,?,?,?,?,0)",
+        "VALUES(?,?,?,?,?,?,?,?,?,0) ON CONFLICT DO NOTHING",
         (
             response["id"], response.get("threadId", ""), lead["id"], "out",
             me, to, subject, body[:160], now_ms,
@@ -446,9 +446,9 @@ def sync(conn):
             direction = "other"
 
         result = conn.execute(
-            "INSERT OR IGNORE INTO messages"
+            "INSERT INTO messages"
             "(gmail_id,thread_id,lead_id,direction,from_addr,to_addr,subject,snippet,ts,unread) "
-            "VALUES(?,?,?,?,?,?,?,?,?,?)",
+            "VALUES(?,?,?,?,?,?,?,?,?,?) ON CONFLICT DO NOTHING",
             (
                 message["id"], thread_id, lead_id, direction,
                 ",".join(_addresses(headers.get("from"))),
@@ -465,8 +465,9 @@ def sync(conn):
             lower = snippet.lower()
             if any(phrase in lower for phrase in UNSUBSCRIBE_PHRASES):
                 conn.execute(
-                    "INSERT OR IGNORE INTO suppressions(email,reason,created_at) "
-                    "SELECT lower(email),'reply opt-out',? FROM leads WHERE id=?",
+                    "INSERT INTO suppressions(email,reason,created_at) "
+                    "SELECT lower(email),'reply opt-out',? FROM leads WHERE id=? "
+                    "ON CONFLICT DO NOTHING",
                     (now, lead_id),
                 )
                 conn.execute(

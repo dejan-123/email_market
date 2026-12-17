@@ -7,6 +7,7 @@ import math
 import os
 import re
 import secrets
+import tempfile
 import threading
 import time
 import traceback
@@ -45,8 +46,8 @@ LEAD_SORTS = {
     "linkedin": "lower(COALESCE(linkedin,''))",
     "company": "lower(COALESCE(company,''))",
     "status": "status",
-    "scheduled": "datetime(scheduled_at)",
-    "sent": "datetime(sent_at)",
+    "scheduled": "COALESCE(scheduled_at,'')",
+    "sent": "COALESCE(sent_at,'')",
     "error": "lower(COALESCE(last_error,''))",
 }
 PIXEL_GIF = base64.b64decode(
@@ -102,9 +103,14 @@ AVATAR_RETRY_SECONDS = 6 * 3600
 
 
 def avatar_directory():
-    path = os.environ.get("AVATAR_DIR") or os.path.join(
-        os.path.dirname(os.path.abspath(__file__)), "data", "avatars"
+    # Serverless filesystems (Vercel) are read-only outside /tmp; cached
+    # avatars become ephemeral there but still dedupe requests per instance.
+    default = (
+        os.path.join(tempfile.gettempdir(), "email_market_avatars")
+        if os.environ.get("VERCEL")
+        else os.path.join(os.path.dirname(os.path.abspath(__file__)), "data", "avatars")
     )
+    path = os.environ.get("AVATAR_DIR") or default
     os.makedirs(path, exist_ok=True)
     return path
 
@@ -956,6 +962,8 @@ def click_redirect():
 
 
 def scheduler_log_path():
+    if os.environ.get("VERCEL"):
+        return os.path.join(tempfile.gettempdir(), "email_market_scheduler.log")
     return os.path.join(os.path.dirname(os.path.abspath(__file__)), "data", "scheduler.log")
 
 

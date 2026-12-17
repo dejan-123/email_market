@@ -3,7 +3,7 @@ import csv
 import io
 import re
 
-from db import utcnow
+from db import insert_and_get_id, utcnow
 
 EMAIL_RE = re.compile(r"^[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}$")
 
@@ -89,11 +89,11 @@ def import_csv(conn, fileobj, filename="leads.csv", max_errors=10):
         text = fileobj
 
     started = utcnow()
-    cur = conn.execute(
+    run_id = insert_and_get_id(
+        conn,
         "INSERT INTO import_runs(filename, started_at) VALUES(?,?)",
         (filename, started),
     )
-    run_id = cur.lastrowid
 
     stats = {
         "id": run_id,
