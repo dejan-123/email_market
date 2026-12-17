@@ -35,3 +35,14 @@
 - Data migration from local SQLite: `python migrate_to_pg.py <postgres-url>` (copies all tables including Gmail tokens, resets identity sequences).
 - Local Postgres testing: `python run_pg_tests.py` spins up an embedded pgserver instance and runs the full suite against it.
 - Add the production redirect URI `https://<your-app>.vercel.app/gmail/callback` in Google Cloud OAuth client settings.
+
+## Production deployment (Vercel)
+
+- Production URL: `https://emailmarket-five.vercel.app` — Vercel zero-config Flask runtime serves `app.py` directly. Do NOT add `api/` entrypoints or catch-all rewrites in `vercel.json`; rewrites destroy PATH_INFO and break routing (this bug cost hours).
+- Database: Neon Postgres (provisioned via Vercel marketplace). `POSTGRES_URL`/`DATABASE_URL` select Postgres automatically; locally SQLite is used. `db.py` holds the dual-dialect layer — use `ph()`, `on_conflict()`, and `insert_id()` helpers instead of raw `?`/`INSERT OR IGNORE`/`lastrowid`.
+- `.vercelignore` must exclude `.env*`, `data/`, `backups/`, `imports/` — the Vercel CLI does NOT respect `.gitignore` and will upload secrets to deployment artifacts without it.
+- Deploy: `vercel deploy --prod` (portable CLI in `C:\Users\admin\tools\vercel-cli`, portable Node in `C:\Users\admin\tools\node-*`). Env var changes require a new deployment to take effect.
+- `AUTO_SCHEDULER` must be `0` in production — in-process scheduler threads do not persist on serverless and would race the cron.
+- Hourly sending: GitHub Actions workflow `.github/workflows/tick.yml` POSTs `/sender/tick` every 15 min with `Authorization: Bearer CRON_SECRET`. Ticks firing before the configured interval elapses are no-ops; max auto throughput is bounded by the cron frequency, never by bursts.
+- Data migration SQLite→Postgres: `python push_migration.py https://emailmarket-five.vercel.app` POSTs rows over HTTPS to `/admin/migrate` (port 5432 is blocked outbound on the local network).
+- `vercel_api.py` is local-only tooling using the CLI token; keep it out of security-sensitive paths.
