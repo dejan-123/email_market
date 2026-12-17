@@ -1,0 +1,192 @@
+{% extends "base.html" %}
+{% block title %}Leads · Email Market{% endblock %}
+{% block content %}
+
+{# ── Sort header macro ───────────────────────────────────────────────── #}
+{% macro sort_header(key, label) %}
+  {% set next_dir = 'desc' if sort == key and sort_dir == 'asc' else 'asc' %}
+  <th class="sortable">
+    <a class="sortlink{% if sort == key %} active-sort{% endif %}"
+       href="{{ url_for('leads_page', page=1, q=q, status=status_filter, saved=saved, per_page=per_page, sort=key, dir=next_dir) }}"
+       title="Sort by {{ label }}">
+      <span>{{ label }}</span>
+      <span class="sortarrow">{% if sort == key %}{{ '↑' if sort_dir == 'asc' else '↓' }}{% else %}↕{% endif %}</span>
+    </a>
+  </th>
+{% endmacro %}
+
+<div class="pagehead">
+  <div>
+    <h1>Leads</h1>
+    <p>{{ total }} lead{{ 's' if total != 1 }} matching current filters</p>
+  </div>
+  <div class="actions">
+    <a class="btn ghost" href="{{ url_for('export_csv') }}">↓ Export CSV</a>
+    <a class="btn" href="{{ url_for('import_page') }}">+ Import CSV</a>
+  </div>
+</div>
+
+<!-- Filter toolbar -->
+<div class="panel" style="padding:14px 18px;margin-bottom:14px">
+  <form class="toolbar" method="get">
+    <input type="hidden" name="sort" value="{{ sort }}">
+    <input type="hidden" name="dir" value="{{ sort_dir }}">
+
+    <label class="search" style="margin:0">
+      <span style="font-size:11px;font-weight:600;color:var(--muted);letter-spacing:.04em">SEARCH</span>
+      <input name="q" value="{{ q }}" placeholder="Name, email, company, title…" style="margin-top:4px">
+    </label>
+
+    <label style="margin:0;min-width:150px">
+      <span style="font-size:11px;font-weight:600;color:var(--muted);letter-spacing:.04em">STATUS</span>
+      <select name="status" onchange="this.form.submit()" style="margin-top:4px">
+        <option value="">All statuses</option>
+        {% for s in statuses %}
+          <option value="{{ s }}" {{ 'selected' if s==status_filter }}>{{ s.replace('_',' ')|capitalize }}</option>
+        {% endfor %}
+      </select>
+    </label>
+
+    <label style="margin:0;min-width:120px">
+      <span style="font-size:11px;font-weight:600;color:var(--muted);letter-spacing:.04em">SAVED</span>
+      <select name="saved" onchange="this.form.submit()" style="margin-top:4px">
+        <option value="">All</option>
+        <option value="1" {{ 'selected' if saved=='1' }}>Starred only</option>
+      </select>
+    </label>
+
+    <label style="margin:0;min-width:90px">
+      <span style="font-size:11px;font-weight:600;color:var(--muted);letter-spacing:.04em">ROWS</span>
+      <select name="per_page" onchange="this.form.submit()" style="margin-top:4px">
+        {% for size in [25,50,100] %}
+          <option value="{{ size }}" {{ 'selected' if per_page==size }}>{{ size }} / page</option>
+        {% endfor %}
+      </select>
+    </label>
+
+    <div style="display:flex;gap:6px;align-items:flex-end;margin-top:0">
+      <button class="btn" style="height:38px">Filter</button>
+      <a class="btn ghost" href="{{ url_for('leads_page') }}" style="height:38px">Reset</a>
+    </div>
+  </form>
+</div>
+
+<div class="panel" style="padding:0;overflow:hidden">
+{% if rows %}
+
+<!-- Bulk actions -->
+<form method="post" action="{{ url_for('bulk_leads') }}" id="bulk-form">
+  <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+  <input type="hidden" name="next" value="{{ request.full_path }}">
+
+  <div class="bulkbar">
+    <button class="btn green sm" name="action" value="mark_ready">✓ Mark draft ready</button>
+    <button class="btn ghost sm" name="action" value="pause">⏸ Pause</button>
+    <button class="btn ghost sm" name="action" value="resume">▶ Resume</button>
+    <button class="btn red sm" name="action" value="send_now"
+      onclick="return confirm('Send the selected drafts now through Gmail? Max 20 at once.')">
+      ⚡ Send now
+    </button>
+    <div class="bulkcount" id="selected-count">0 selected</div>
+  </div>
+
+  <!-- Table -->
+  <div class="tablewrap" style="border:none;border-radius:0;border-top:1px solid var(--border)">
+  <table class="leadtable">
+    <thead>
+      <tr>
+        <th class="checkcol sortable" style="padding:0">
+          <div class="sortlink" style="justify-content:center;padding:11px 8px">
+            <input type="checkbox" id="select-all" title="Select all">
+          </div>
+        </th>
+        {{ sort_header('name', 'Name') }}
+        {{ sort_header('email', 'Email') }}
+        {{ sort_header('linkedin', 'LinkedIn') }}
+        {{ sort_header('company', 'Company') }}
+        {{ sort_header('status', 'Status') }}
+        {{ sort_header('scheduled', 'Scheduled') }}
+        {{ sort_header('sent', 'Sent') }}
+        {{ sort_header('error', 'Last error') }}
+      </tr>
+    </thead>
+    <tbody>
+    {% for lead in rows %}
+      <tr>
+        <td class="checkcol">
+          <input class="lead-check" type="checkbox" name="lead_ids" value="{{ lead.id }}">
+        </td>
+        <td>
+          <div class="leadperson">
+            <img class="avatar" src="{{ url_for('lead_photo', lead_id=lead.id) }}" alt="" loading="lazy">
+            <div class="pt">
+              <a href="{{ url_for('lead_detail', lead_id=lead.id) }}">
+                <b>{{ (lead.first_name ~ ' ' ~ lead.last_name).strip() or lead.email }}</b>
+              </a>
+              <div class="jobtitle">{{ lead.job_title or '—' }}</div>
+            </div>
+          </div>
+        </td>
+        <td class="emailcell">{{ lead.email }}</td>
+        <td class="linkcell">
+          {% if lead.linkedin %}
+            <a href="{{ lead.linkedin }}" target="_blank" rel="noopener noreferrer">↗ Profile</a>
+          {% else %}
+            <span class="dim">—</span>
+          {% endif %}
+        </td>
+        <td class="companycell">
+          {{ lead.company or '<span class="dim">—</span>'|safe }}
+          {% if lead.industry %}<div class="sub">{{ lead.industry }}</div>{% endif %}
+        </td>
+        <td class="statuscell">
+          <span class="pill st-{{ lead.status }}">{{ lead.status.replace('_',' ') }}</span>
+          {% if lead.saved %}<span style="color:var(--yellow);margin-left:4px;font-size:13px">★</span>{% endif %}
+        </td>
+        <td class="datecell">{{ lead.scheduled_at|dt }}</td>
+        <td class="datecell">{{ lead.sent_at|dt }}</td>
+        <td class="errorcell">{{ lead.last_error[:80] if lead.last_error else '' }}</td>
+      </tr>
+    {% endfor %}
+    </tbody>
+  </table>
+  </div>
+
+</form>
+
+<!-- Pager + attribution -->
+<div style="display:flex;align-items:center;justify-content:space-between;padding:12px 18px;border-top:1px solid var(--border);flex-wrap:wrap;gap:10px">
+  <p class="muted small"><a href="https://unavatar.io" target="_blank" rel="noopener noreferrer">Avatars by Unavatar</a></p>
+  <div class="pager" style="margin:0">
+    {% if page > 1 %}
+      <a class="btn ghost sm" href="{{ url_for('leads_page', page=page-1, q=q, status=status_filter, saved=saved, per_page=per_page, sort=sort, dir=sort_dir) }}">← Prev</a>
+    {% endif %}
+    <span class="muted" style="font-size:12px">Page <b>{{ page }}</b> of <b>{{ pages }}</b></span>
+    {% if page < pages %}
+      <a class="btn ghost sm" href="{{ url_for('leads_page', page=page+1, q=q, status=status_filter, saved=saved, per_page=per_page, sort=sort, dir=sort_dir) }}">Next →</a>
+    {% endif %}
+  </div>
+</div>
+
+{% else %}
+<div class="empty">No leads match your filters. <a href="{{ url_for('leads_page') }}">Reset filters</a> or <a href="{{ url_for('import_page') }}">import a CSV</a>.</div>
+{% endif %}
+</div>
+
+<script>
+(function(){
+  const boxes=[...document.querySelectorAll('.lead-check')];
+  const all=document.getElementById('select-all');
+  const countEl=document.getElementById('selected-count');
+  function update(){
+    const n=boxes.filter(b=>b.checked).length;
+    countEl.textContent=n+' selected';
+    if(all)all.checked=boxes.length>0&&n===boxes.length;
+    countEl.style.color=n>0?'var(--blue2)':'var(--muted)';
+  }
+  if(all)all.addEventListener('change',()=>{boxes.forEach(b=>{b.checked=all.checked});update()});
+  boxes.forEach(b=>b.addEventListener('change',update));
+  update();
+})();
+</script>
+{% endblock %}

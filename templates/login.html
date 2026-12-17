@@ -1,0 +1,22 @@
+{% extends "base.html" %}
+{% block title %}Log in · Email Market{% endblock %}
+{% block content %}
+<div style="display:flex;align-items:center;justify-content:center;min-height:60vh">
+  <div class="panel" style="width:100%;max-width:400px">
+    <div style="text-align:center;margin-bottom:24px">
+      <div style="font-size:36px;margin-bottom:10px">⚡</div>
+      <h1 style="font-size:22px;margin-bottom:6px">Email Market</h1>
+      <p class="muted small">Enter the password from <code>LEADPASS</code></p>
+    </div>
+    <form method="post">
+      <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+      <input type="hidden" name="next" value="{{ next }}">
+      <label>
+        Password
+        <input type="password" name="password" autofocus required placeholder="••••••••">
+      </label>
+      <button class="btn" style="width:100%;justify-content:center">Log in →</button>
+    </form>
+  </div>
+</div>
+{% endblock %}

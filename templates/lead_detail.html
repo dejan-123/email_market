@@ -1,0 +1,248 @@
+{% extends "base.html" %}
+{% block title %}{{ (lead.first_name ~ ' ' ~ lead.last_name).strip() or lead.email }} · Email Market{% endblock %}
+{% block content %}
+
+<!-- Back link -->
+<div style="margin-bottom:14px">
+  <a class="btn ghost sm" href="{{ url_for('leads_page') }}">← Back to leads</a>
+</div>
+
+<!-- Hero header -->
+<div class="panel" style="padding:22px 24px;margin-bottom:18px;background:linear-gradient(135deg,var(--surface) 0%,var(--surface2) 100%)">
+  <div style="display:flex;align-items:center;justify-content:space-between;gap:16px;flex-wrap:wrap">
+    <div style="display:flex;align-items:center;gap:16px">
+      <img class="avatar large" src="{{ url_for('lead_photo', lead_id=lead.id) }}" alt="">
+      <div>
+        <h1 style="font-size:22px;margin-bottom:4px">
+          {{ lead.first_name }} {{ lead.last_name }}
+          {% if not lead.first_name and not lead.last_name %}{{ lead.email }}{% endif %}
+        </h1>
+        <div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap">
+          <span class="muted" style="font-size:13px">
+            <a href="mailto:{{ lead.email }}" style="color:var(--blue2)">{{ lead.email }}</a>
+          </span>
+          {% if lead.job_title %}<span class="dim small">·</span><span class="muted small">{{ lead.job_title }}</span>{% endif %}
+          {% if lead.company %}<span class="dim small">·</span><span class="muted small">{{ lead.company }}</span>{% endif %}
+        </div>
+        <div style="margin-top:8px;display:flex;align-items:center;gap:8px;flex-wrap:wrap">
+          <span class="pill st-{{ lead.status }}">{{ lead.status.replace('_',' ') }}</span>
+          {% if lead.saved %}<span style="color:var(--yellow);font-size:14px">★ Saved</span>{% endif %}
+          {% if lead.city or lead.country %}
+            <span class="pill" style="color:var(--muted);border-color:var(--border)">📍 {{ [lead.city,lead.country]|select|join(', ') }}</span>
+          {% endif %}
+          {% if lead.linkedin %}
+            <a href="{{ lead.linkedin }}" target="_blank" rel="noopener noreferrer"
+               class="pill" style="color:var(--blue2);border-color:rgba(96,165,250,.3);background:rgba(96,165,250,.08)">
+              ↗ LinkedIn
+            </a>
+          {% endif %}
+        </div>
+      </div>
+    </div>
+    <div class="actions">
+      <form class="inline" method="post" action="{{ url_for('toggle_save', lead_id=lead.id) }}">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+        <button class="btn ghost sm">{{ '★ Saved' if lead.saved else '☆ Save' }}</button>
+      </form>
+    </div>
+  </div>
+</div>
+
+<div class="grid detail">
+  <!-- Left column: draft + conversation -->
+  <div>
+    <!-- Draft editor -->
+    <div class="panel">
+      <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:16px">
+        <h2 style="margin:0">📝 Pitch draft</h2>
+        {% if lead.draft_manually_edited %}
+          <span class="pill" style="color:var(--orange);border-color:rgba(249,115,22,.25);background:rgba(249,115,22,.08);font-size:10px">✎ Manually edited</span>
+        {% endif %}
+      </div>
+      <form method="post" action="{{ url_for('save_draft', lead_id=lead.id) }}">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+        <label>
+          Subject
+          <input name="subject" value="{{ lead.draft_subject }}" placeholder="Write or generate a subject">
+        </label>
+        <label>
+          Body
+          <textarea name="body" rows="13" placeholder="Write or generate the cold email">{{ lead.draft_body }}</textarea>
+        </label>
+        <div class="actions" style="flex-wrap:wrap">
+          <button class="btn" title="Save changes without approving">💾 Save draft</button>
+          <button class="btn ghost sm"
+            formaction="{{ url_for('regenerate_draft', lead_id=lead.id) }}"
+            onclick="return confirm('Replace the current draft with the template version?')">↺ Regenerate</button>
+          <button class="btn" style="background:var(--cyan);border-color:rgba(34,211,238,.4);color:#000"
+            formaction="{{ url_for('mark_ready_lead', lead_id=lead.id) }}">✓ Mark draft ready</button>
+          {% if lead.status not in terminal %}
+          <button class="btn green sm"
+            formaction="{{ url_for('send_lead_now', lead_id=lead.id) }}"
+            onclick="return confirm('Send this exact draft through Gmail right now?')">⚡ Send now</button>
+          {% endif %}
+          {% if gmail_account %}
+          <button class="btn ghost sm"
+            formaction="{{ url_for('create_gmail_draft', lead_id=lead.id) }}" title="Save to Gmail Drafts for manual review">↗ Gmail draft</button>
+          {% endif %}
+        </div>
+      </form>
+
+      {% if lead.last_error %}
+      <div style="margin-top:12px;padding:10px 12px;background:rgba(248,113,113,.08);border:1px solid rgba(248,113,113,.2);border-radius:var(--radius-xs)">
+        <span style="color:#fca5a5;font-size:12px">⚠ Last error: {{ lead.last_error }}</span>
+      </div>
+      {% endif %}
+
+      <hr class="sep-line">
+      <div class="actions">
+        {% if lead.status == 'paused' %}
+          <form class="inline" method="post" action="{{ url_for('resume_lead', lead_id=lead.id) }}">
+            <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+            <button class="btn sm">▶ Resume auto-send</button>
+          </form>
+        {% else %}
+          <form class="inline" method="post" action="{{ url_for('pause_lead', lead_id=lead.id) }}">
+            <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+            <button class="btn ghost sm">⏸ Pause auto-send</button>
+          </form>
+        {% endif %}
+      </div>
+    </div>
+
+    <!-- Conversation -->
+    <div class="panel">
+      <h2>💬 Conversation</h2>
+      {% if messages %}
+        {% for msg in messages %}
+        <div class="msg {{ msg.direction }}">
+          <div class="meta">
+            <b>{{ 'You' if msg.direction == 'out' else (msg.from_addr or 'Reply') }}</b>
+            <span>{{ msg.ts|ms }}</span>
+          </div>
+          <div class="subj">{{ msg.subject }}</div>
+          <div class="snippet">{{ msg.snippet }}…</div>
+        </div>
+        {% endfor %}
+      {% else %}
+        <div class="empty">No synced Gmail conversation yet.</div>
+      {% endif %}
+    </div>
+
+    <!-- Tracking events -->
+    <div class="panel">
+      <h2>📈 Tracking events</h2>
+      {% if events %}
+      <div class="tablewrap">
+      <table>
+        <thead><tr><th>Event</th><th>URL</th><th>Time</th></tr></thead>
+        <tbody>
+          {% for event in events %}
+          <tr>
+            <td>
+              {% if event.kind == 'open' %}<span style="color:var(--green2)">👁 open</span>
+              {% elif event.kind == 'click' %}<span style="color:var(--blue2)">🔗 click</span>
+              {% else %}{{ event.kind }}{% endif %}
+            </td>
+            <td class="small muted" style="max-width:280px;word-break:break-all">{{ event.url or '—' }}</td>
+            <td class="datecell">{{ event.ts|ms }}</td>
+          </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+      </div>
+      {% else %}
+        <div class="empty">No sends, opens, or clicks recorded yet.</div>
+      {% endif %}
+    </div>
+  </div>
+
+  <!-- Right column: state + contact -->
+  <div>
+    <!-- Lead state -->
+    <div class="panel">
+      <h2>📊 Lead state</h2>
+      <div class="kv" style="margin-bottom:16px">
+        <div class="k">Status</div>
+        <div class="v"><span class="pill st-{{ lead.status }}">{{ lead.status.replace('_',' ') }}</span></div>
+        <div class="k">Draft</div>
+        <div class="v muted small">{{ lead.draft_status }}</div>
+        <div class="k">Scheduled</div>
+        <div class="v muted small">{{ lead.scheduled_at|dt }}</div>
+        <div class="k">Sent</div>
+        <div class="v muted small">{{ lead.sent_at|dt }}</div>
+        <div class="k">Attempts</div>
+        <div class="v muted small">{{ lead.send_attempts }}</div>
+        <div class="k">Imported</div>
+        <div class="v muted small">{{ lead.imported_at|dt }}</div>
+        <div class="k">Updated</div>
+        <div class="v muted small">{{ lead.updated_at|dt }}</div>
+      </div>
+      <form method="post" action="{{ url_for('change_status', lead_id=lead.id) }}">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+        <label>
+          Change status
+          <select name="status">
+            {% for s in statuses %}
+              <option value="{{ s }}" {{ 'selected' if s==lead.status }}>{{ s.replace('_',' ')|capitalize }}</option>
+            {% endfor %}
+          </select>
+        </label>
+        <button class="btn sm">Update status</button>
+      </form>
+    </div>
+
+    <!-- Contact info -->
+    <div class="panel">
+      <h2>👤 Contact info</h2>
+      <div class="kv" style="margin-bottom:12px">
+        <div class="k">Company</div>
+        <div class="v">{{ lead.company or '<span class="muted">—</span>'|safe }}</div>
+        <div class="k">Website</div>
+        <div class="v">
+          {% if lead.website %}
+            <a href="{{ lead.website if lead.website.startswith('http') else 'https://' + lead.website }}" target="_blank" rel="noopener noreferrer">{{ lead.website }}</a>
+          {% else %}<span class="muted">—</span>{% endif %}
+        </div>
+        <div class="k">LinkedIn</div>
+        <div class="v">
+          {% if lead.linkedin and lead.linkedin.startswith('http') %}
+            <a href="{{ lead.linkedin }}" target="_blank" rel="noopener noreferrer">↗ Open profile</a>
+          {% elif lead.linkedin %}{{ lead.linkedin }}
+          {% else %}<span class="muted">—</span>{% endif %}
+        </div>
+        <div class="k">Phone</div>
+        <div class="v">{{ lead.phone or '<span class="muted">—</span>'|safe }}</div>
+        <div class="k">Industry</div>
+        <div class="v">{{ lead.industry or '<span class="muted">—</span>'|safe }}</div>
+        <div class="k">Location</div>
+        <div class="v">{{ [lead.city,lead.country]|select|join(', ') or '<span class="muted">—</span>'|safe }}</div>
+        {% if lead.notes %}
+        <div class="k">Notes</div>
+        <div class="v small muted" style="line-height:1.5">{{ lead.notes }}</div>
+        {% endif %}
+      </div>
+      <p class="muted small"><a href="https://unavatar.io" target="_blank" rel="noopener noreferrer">Avatar by Unavatar</a></p>
+
+      <details>
+        <summary>✎ Edit contact fields</summary>
+        <div class="detail-body">
+          <form method="post" action="{{ url_for('update_contact', lead_id=lead.id) }}">
+            <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+            {% for field in fields %}
+            <label>{{ field.replace('_',' ')|capitalize }}
+              {% if field == 'notes' %}
+                <textarea name="{{ field }}" rows="3">{{ lead[field] }}</textarea>
+              {% else %}
+                <input name="{{ field }}" value="{{ lead[field] }}">
+              {% endif %}
+            </label>
+            {% endfor %}
+            <button class="btn sm">Save contact</button>
+          </form>
+        </div>
+      </details>
+    </div>
+  </div>
+</div>
+{% endblock %}

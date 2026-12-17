@@ -1,0 +1,150 @@
+{% extends "base.html" %}
+{% block title %}Dashboard · Email Market{% endblock %}
+{% block content %}
+<div class="pagehead">
+  <div>
+    <h1>Dashboard</h1>
+    <p>Overview of your cold-email campaign</p>
+  </div>
+  <div class="actions">
+    <a class="btn ghost" href="{{ url_for('leads_page') }}">View leads</a>
+    <a class="btn ghost" href="{{ url_for('import_page') }}">Import CSV</a>
+    <form class="inline" method="post" action="{{ url_for('sender_run_now') }}">
+      <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+      <div class="actions" style="gap:6px">
+        <input type="number" name="count" min="1" max="20" value="{{ cfg.batch_size }}"
+          title="Number of random draft-ready emails to send"
+          style="width:62px;padding:7px 10px;border-radius:7px">
+        <button class="btn green"
+          onclick="return confirm('Send {{ cfg.batch_size }} random draft-ready emails through Gmail right now?')">
+          ⚡ Send emails automatically
+        </button>
+      </div>
+    </form>
+  </div>
+</div>
+
+<!-- Stat cards -->
+<div class="cards">
+  <div class="card c-blue">
+    <b>{{ total }}</b><span>Total leads</span>
+  </div>
+  <div class="card c-cyan">
+    <b>{{ counts.get('new',0) }}</b><span>New / unapproved</span>
+  </div>
+  <div class="card c-yellow">
+    <b>{{ counts.get('draft_ready',0) }}</b><span>Draft ready</span>
+  </div>
+  <div class="card c-green">
+    <b>{{ counts.get('sent',0) }}</b><span>Sent</span>
+  </div>
+  <div class="card c-purple">
+    <b>{{ counts.get('replied',0) }}</b><span>Replied</span>
+  </div>
+  <div class="card c-orange">
+    <b>{{ counts.get('bounced',0) }}</b><span>Bounced</span>
+  </div>
+  <div class="card c-red">
+    <b>{{ counts.get('error',0) }}</b><span>Errors</span>
+  </div>
+</div>
+
+<div class="grid two">
+  <!-- Sending status -->
+  <div class="panel accent-blue">
+    <h2>Automatic sending</h2>
+    <div class="kv" style="margin-bottom:14px">
+      <div class="k">Status</div>
+      <div class="v">
+        {% if cfg.enabled %}
+          <span class="pill st-replied">● Enabled</span>
+        {% else %}
+          <span class="pill st-paused">● Disabled</span>
+        {% endif %}
+      </div>
+      <div class="k">Gmail</div>
+      <div class="v">
+        {% if gmail_account %}
+          <span class="pill st-replied">{{ gmail_account }}</span>
+        {% elif gmail_configured %}
+          <span class="pill st-queued">Not connected</span>
+        {% else %}
+          <span class="pill st-error">Credentials missing</span>
+        {% endif %}
+      </div>
+      <div class="k">Schedule</div>
+      <div class="v muted small">{{ cfg.batch_size }} email(s) per {{ cfg.every_hours }} hour(s) — one email every {{ spacing_minutes }} min</div>
+      <div class="k">Last sent</div>
+      <div class="v muted small">{{ last_send_display }}</div>
+      <div class="k">Next send</div>
+      <div class="v small">
+        {% if not cfg.enabled %}
+          <span class="muted">—</span>
+        {% elif next_send_minutes <= 0 %}
+          <span style="color:var(--green2)">due now</span>
+        {% else %}
+          <span class="muted">in ~{{ next_send_minutes }} min</span>
+        {% endif %}
+      </div>
+      <div class="k">Eligible</div>
+      <div class="v">
+        <b style="color:{% if due_count > 0 %}var(--cyan){% else %}var(--muted){% endif %}">
+          {{ due_count }}
+        </b>
+        <span class="muted small"> draft-ready lead(s)</span>
+      </div>
+    </div>
+    <p class="muted small" style="margin-bottom:12px">Automatic sending trickles <b>one email at a time</b>, spaced evenly across your configured rate — emails never burst out all at once. The ⚡ button randomly picks the requested number of <span class="pill st-draft_ready" style="font-size:10px">draft ready</span> leads and sends them immediately. Every automatic send is logged to <code>data/scheduler.log</code>. The app must stay running for scheduled sends.</p>
+    <a class="btn ghost sm" href="{{ url_for('settings_page') }}">Configure →</a>
+  </div>
+
+  <!-- Recent imports -->
+  <div class="panel accent-purple">
+    <h2>Recent imports</h2>
+    {% if recent_imports %}
+    <div class="tablewrap">
+    <table>
+      <thead><tr><th>File</th><th class="num">Rows</th><th class="num">New</th><th class="num">Updated</th></tr></thead>
+      <tbody>
+        {% for run in recent_imports %}
+        <tr>
+          <td style="max-width:220px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">{{ run.filename }}</td>
+          <td class="num">{{ run.rows_read }}</td>
+          <td class="num" style="color:var(--green2)">{{ run.inserted }}</td>
+          <td class="num" style="color:var(--blue2)">{{ run.updated }}</td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+    </div>
+    {% else %}
+    <div class="empty">No CSV files imported yet.</div>
+    {% endif %}
+    <div style="margin-top:12px"><a class="btn ghost sm" href="{{ url_for('import_page') }}">Import CSV →</a></div>
+  </div>
+</div>
+
+<!-- Recent replies -->
+<div class="panel accent-green">
+  <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:16px">
+    <h2 style="margin:0">Recent replies</h2>
+    {% if recent_replies %}<span class="badge">{{ recent_replies|length }}</span>{% endif %}
+  </div>
+  {% if recent_replies %}
+    <div style="display:grid;gap:8px">
+    {% for msg in recent_replies %}
+    <div class="msg in">
+      <div class="meta">
+        <b>{{ msg.lead_email }}{% if msg.company %} · <span class="dim">{{ msg.company }}</span>{% endif %}</b>
+        <span>{{ msg.ts|ms }}</span>
+      </div>
+      <div class="subj">{{ msg.subject }}</div>
+      <div class="snippet">{{ msg.snippet }}…</div>
+    </div>
+    {% endfor %}
+    </div>
+  {% else %}
+    <div class="empty">No replies synced yet. Click <b>↻ Sync Gmail</b> above to check.</div>
+  {% endif %}
+</div>
+{% endblock %}

@@ -1,0 +1,16 @@
+# Secrets — never commit
+.env
+*.token
+credentials.json
+token.json
+
+# Local lead data — contains personal data, never commit
+data/
+backups/
+imports/
+nul
+
+# Python
+__pycache__/
+*.pyc
+.pytest_cache/

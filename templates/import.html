@@ -1,0 +1,102 @@
+{% extends "base.html" %}
+{% block title %}Import CSV · Email Market{% endblock %}
+{% block content %}
+<div class="pagehead">
+  <div>
+    <h1>Import CSV</h1>
+    <p>Validate, deduplicate, and upsert individual leads</p>
+  </div>
+  <a class="btn ghost" href="{{ url_for('leads_page') }}">View leads →</a>
+</div>
+
+<div class="grid two">
+  <!-- Upload panel -->
+  <div class="panel accent-blue">
+    <div style="display:flex;align-items:center;gap:10px;margin-bottom:18px">
+      <div style="width:38px;height:38px;border-radius:10px;background:rgba(59,130,246,.15);display:flex;align-items:center;justify-content:center;font-size:20px;flex:none">📂</div>
+      <h2 style="margin:0">Upload CSV file</h2>
+    </div>
+    <form method="post" enctype="multipart/form-data">
+      <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+      <label>
+        CSV file
+        <input type="file" name="file" accept=".csv,text/csv" required>
+      </label>
+      <div style="padding:12px 14px;background:var(--surface2);border:1px solid var(--border2);border-radius:var(--radius-sm);margin-bottom:14px">
+        <label class="checkbox" style="margin-bottom:8px">
+          <input type="checkbox" name="generate" value="1" checked>
+          Generate draft emails after import
+        </label>
+        <label class="checkbox" style="margin-bottom:0">
+          <input type="checkbox" name="mark_ready" value="1">
+          Also mark imported leads <span class="pill st-draft_ready" style="font-size:10px;vertical-align:middle">draft ready</span>
+        </label>
+      </div>
+      <p class="muted small" style="margin-bottom:16px">Drafts stay in <span class="pill st-new" style="font-size:10px;vertical-align:middle">new</span> status unless you explicitly mark them ready — they won't be sent automatically until you approve them.</p>
+      <button class="btn" style="width:100%">↑ Import leads</button>
+    </form>
+  </div>
+
+  <!-- Expected columns -->
+  <div class="panel accent-purple">
+    <div style="display:flex;align-items:center;gap:10px;margin-bottom:16px">
+      <div style="width:38px;height:38px;border-radius:10px;background:rgba(139,92,246,.15);display:flex;align-items:center;justify-content:center;font-size:20px;flex:none">📋</div>
+      <h2 style="margin:0">Expected columns</h2>
+    </div>
+    <p class="muted" style="margin-bottom:12px;font-size:13px">Only <b>email</b> is required. Common header aliases are auto-detected.</p>
+    <div class="code">email,first_name,last_name,company,
+job_title,website,linkedin,phone,
+industry,country,city,notes
+
+alice@example.com,Alice,Smith,Acme,
+CEO,acme.com,https://linkedin.com/in/alice,
+,SaaS,United States,New York,Note</div>
+    <p class="muted small" style="margin-top:12px">Rows with an existing email are <b>updated</b>, not duplicated. Blank fields in the CSV do not erase existing database values.</p>
+  </div>
+</div>
+
+<!-- Import history -->
+<div class="panel">
+  <h2>📜 Import history</h2>
+  {% if runs %}
+  <div class="tablewrap">
+  <table>
+    <thead>
+      <tr>
+        <th>#</th>
+        <th>File</th>
+        <th class="num">Rows read</th>
+        <th class="num">Inserted</th>
+        <th class="num">Updated</th>
+        <th class="num">Duplicates</th>
+        <th class="num">Invalid</th>
+        <th>Completed</th>
+      </tr>
+    </thead>
+    <tbody>
+      {% for run in runs %}
+      <tr>
+        <td class="muted small">{{ run.id }}</td>
+        <td style="max-width:260px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-family:Consolas,monospace;font-size:12px">{{ run.filename }}</td>
+        <td class="num">{{ run.rows_read }}</td>
+        <td class="num" style="color:var(--green2)">{{ run.inserted }}</td>
+        <td class="num" style="color:var(--blue2)">{{ run.updated }}</td>
+        <td class="num muted">{{ run.duplicates }}</td>
+        <td class="num" style="color:{% if run.invalid > 0 %}var(--red){% else %}var(--muted){% endif %}">{{ run.invalid }}</td>
+        <td class="datecell">{{ run.finished_at|dt }}</td>
+      </tr>
+      {% if run.errors %}
+      <tr>
+        <td></td>
+        <td colspan="7" style="color:#fca5a5;font-size:12px;padding-top:2px;padding-bottom:8px">⚠ {{ run.errors }}</td>
+      </tr>
+      {% endif %}
+      {% endfor %}
+    </tbody>
+  </table>
+  </div>
+  {% else %}
+  <div class="empty">No imports yet.</div>
+  {% endif %}
+</div>
+{% endblock %}

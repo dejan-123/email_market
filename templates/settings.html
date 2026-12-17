@@ -1,0 +1,103 @@
+{% extends "base.html" %}
+{% block title %}Settings · Email Market{% endblock %}
+{% block content %}
+<div class="pagehead">
+  <div>
+    <h1>Settings</h1>
+    <p>Gmail connection, automatic sending, and email templates</p>
+  </div>
+</div>
+
+<div class="grid two">
+  <!-- Gmail panel -->
+  <div class="panel accent-blue">
+    <div style="display:flex;align-items:center;gap:10px;margin-bottom:16px">
+      <div style="width:38px;height:38px;border-radius:10px;background:rgba(59,130,246,.15);display:flex;align-items:center;justify-content:center;font-size:20px;flex:none">📧</div>
+      <h2 style="margin:0">Gmail connection</h2>
+    </div>
+    {% if gmail_account %}
+      <div style="display:flex;align-items:center;gap:8px;padding:10px 12px;background:rgba(74,222,128,.08);border:1px solid rgba(74,222,128,.2);border-radius:var(--radius-sm);margin-bottom:14px">
+        <span class="pill st-replied">●</span>
+        <span style="font-size:13px">Connected as <b>{{ gmail_account }}</b></span>
+      </div>
+      <form method="post" action="{{ url_for('gmail_disconnect') }}">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+        <button class="btn red sm">Disconnect Gmail</button>
+      </form>
+    {% elif gmail_configured %}
+      <p class="muted" style="margin-bottom:14px;font-size:13px">Credentials loaded. Connect the Gmail account that will send your outreach.</p>
+      <a class="btn" href="{{ url_for('gmail_connect') }}">🔗 Connect Gmail</a>
+    {% else %}
+      <p class="muted" style="margin-bottom:12px;font-size:13px">Add these to <code>.env</code> then restart:</p>
+      <div class="code">GOOGLE_CLIENT_ID=...
+GOOGLE_CLIENT_SECRET=...</div>
+    {% endif %}
+    <p class="muted small" style="margin-top:14px">Redirect URI: <code>{{ request.host_url.rstrip('/') }}/gmail/callback</code></p>
+  </div>
+
+  <!-- Scheduler panel -->
+  <div class="panel accent-green">
+    <div style="display:flex;align-items:center;gap:10px;margin-bottom:16px">
+      <div style="width:38px;height:38px;border-radius:10px;background:rgba(16,185,129,.15);display:flex;align-items:center;justify-content:center;font-size:20px;flex:none">⚡</div>
+      <h2 style="margin:0">Automatic sending</h2>
+    </div>
+    <form method="post">
+      <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+      <input type="hidden" name="form_type" value="scheduler">
+      <label class="checkbox" style="margin-bottom:16px">
+        <input type="checkbox" name="auto_send_enabled" value="1" {{ 'checked' if cfg.enabled }}>
+        Enable automatic sending
+      </label>
+      <div class="formrow">
+        <label>
+          Interval (hours)
+          <input type="number" step="0.05" min="0.05" name="send_every_hours" value="{{ cfg.every_hours }}">
+        </label>
+        <label>
+          Batch size
+          <input type="number" min="1" max="20" name="send_batch_size" value="{{ cfg.batch_size }}">
+        </label>
+      </div>
+      <p class="muted small" style="margin-bottom:14px">Only leads manually marked <span class="pill st-draft_ready" style="font-size:10px">draft ready</span> are eligible. Generated drafts stay in <span class="pill st-new" style="font-size:10px">new</span> status until you approve them.</p>
+      <button class="btn green">Save settings</button>
+    </form>
+    <p class="muted small" style="margin-top:14px">The scheduler checks every minute while the app is running. For external cron, POST to <code>/sender/tick</code> with <code>Authorization: Bearer CRON_SECRET</code>.</p>
+  </div>
+</div>
+
+<!-- Template panel -->
+<div class="panel accent-purple">
+  <div style="display:flex;align-items:center;gap:10px;margin-bottom:18px">
+    <div style="width:38px;height:38px;border-radius:10px;background:rgba(139,92,246,.15);display:flex;align-items:center;justify-content:center;font-size:20px;flex:none">✍</div>
+    <div>
+      <h2 style="margin:0">Email template</h2>
+      <p class="muted small" style="margin-top:2px">Write your message once. Placeholders are filled in per lead.</p>
+    </div>
+  </div>
+  <form method="post">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+    <input type="hidden" name="form_type" value="template">
+    <label>
+      Subject template
+      <input name="tpl_subject" value="{{ tpl_subject }}" placeholder="e.g. Partnership opportunity">
+    </label>
+    <label>
+      Body template
+      <textarea name="tpl_body" rows="12">{{ tpl_body }}</textarea>
+    </label>
+    <div style="padding:12px 14px;background:var(--surface2);border:1px solid var(--border2);border-radius:var(--radius-sm);margin-bottom:14px">
+      <p class="muted small" style="margin-bottom:6px;font-weight:600">Available placeholders:</p>
+      <div style="display:flex;flex-wrap:wrap;gap:6px">
+        {% for ph in ['{first_name}','{last_name}','{full_name}','{greeting_name}','{company}','{job_title}','{role_phrase}','{city}','{country}','{location_phrase}','{website}','{linkedin}','{industry}','{email}'] %}
+          <code style="font-size:11px">{{ ph }}</code>
+        {% endfor %}
+      </div>
+    </div>
+    <label class="checkbox" style="margin-bottom:14px">
+      <input type="checkbox" name="regenerate_drafts" value="1">
+      Regenerate all unedited drafts with this template
+    </label>
+    <button class="btn">💾 Save template</button>
+  </form>
+</div>
+{% endblock %}
